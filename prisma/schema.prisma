@@ -1,0 +1,171 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              String   @id @default(cuid())
+  username        String   @unique
+  passwordHash    String
+  email           String?  @unique
+  name            String?
+  xp              Int      @default(0)
+  level           Int      @default(1)
+  mood            Float    @default(50.0)  // Estado de ánimo (0-100)
+  socialBattery   Float    @default(50.0)  // Batería social (0-100)
+  avatar          String?
+  isOnline        Boolean  @default(false)
+  lastActivity    DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  // Relaciones
+  createdGroups   Group[]  @relation("GroupCreator")
+  groupMembers    GroupMember[]
+  assignedTasks   Task[]   @relation("TaskAssignee")
+  completedTasks  Task[]   @relation("TaskCompleter")
+  sentInvitations Invitation[] @relation("SentInvitations")
+  receivedInvitations Invitation[] @relation("ReceivedInvitations")
+  chatMessages    ChatMessage[]
+
+  @@map("users")
+}
+
+model Group {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  maxMembers  Int      @default(4)
+  createdBy   String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relaciones
+  creator     User         @relation("GroupCreator", fields: [createdBy], references: [id])
+  members     GroupMember[]
+  tasks       Task[]
+  invitations Invitation[]
+  chatMessages ChatMessage[]
+
+  @@map("groups")
+}
+
+model GroupMember {
+  id           String   @id @default(cuid())
+  groupId      String
+  userId       String
+  joinedAt     DateTime @default(now())
+  currentTask  String?
+  isOnline     Boolean  @default(false)
+  lastSeen     DateTime?
+
+  // Relaciones
+  group        Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user         User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, userId])
+  @@map("group_members")
+}
+
+model Task {
+  id                 String           @id @default(cuid())
+  title              String
+  description        String?
+  groupId            String
+  assignedToUserId   String?
+  completedByUserId  String?
+  priority           TaskPriority     @default(MEDIUM)
+  status             TaskStatus       @default(PENDING)
+  dueDate            DateTime?
+  isRecurring        Boolean          @default(false)
+  recurringSchedule  String?          // Ej: "0 15 * * 2" para todos los martes a las 15:00
+  xpValue            Int              @default(10)
+  category           String?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+  completedAt        DateTime?
+
+  // Relaciones
+  group              Group            @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  assignedToUser     User?            @relation("TaskAssignee", fields: [assignedToUserId], references: [id])
+  completedByUser    User?            @relation("TaskCompleter", fields: [completedByUserId], references: [id])
+  subtasks           SubTask[]
+
+  @@map("tasks")
+}
+
+model SubTask {
+  id          String     @id @default(cuid())
+  title       String
+  taskId      String
+  isCompleted Boolean    @default(false)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  // Relaciones
+  task        Task       @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@map("subtasks")
+}
+
+model Invitation {
+  id        String           @id @default(cuid())
+  groupId   String
+  senderId  String
+  receiverId String
+  status    InvitationStatus @default(PENDING)
+  message   String?
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  // Relaciones
+  group     Group            @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  sender    User             @relation("SentInvitations", fields: [senderId], references: [id])
+  receiver  User             @relation("ReceivedInvitations", fields: [receiverId], references: [id])
+
+  @@unique([groupId, receiverId])
+  @@map("invitations")
+}
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  groupId   String
+  userId    String
+  message   String
+  createdAt DateTime @default(now())
+
+  // Relaciones
+  group     Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("chat_messages")
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum TaskStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  OVERDUE
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  EXPIRED
+}
